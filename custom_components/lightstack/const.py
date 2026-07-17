@@ -16,6 +16,8 @@ ICON_ALERT_CIRCLE: Final = "mdi:alert-circle"
 ICON_CHECK_CIRCLE: Final = "mdi:check-circle"
 ICON_CLEAR_ALL: Final = "mdi:notification-clear-all"
 ICON_LED: Final = "mdi:led-on"
+ICON_LED_OFF: Final = "mdi:led-off"
+ICON_LED_STRIP: Final = "mdi:led-strip-variant"
 
 # Platforms
 BINARY_SENSOR: Final = "binary_sensor"
@@ -37,6 +39,7 @@ WS_EVENT_ALERT_TRIGGERED: Final = "alert_triggered"
 WS_EVENT_ALERT_CLEARED: Final = "alert_cleared"
 WS_EVENT_ALL_ALERTS_CLEARED: Final = "all_alerts_cleared"
 WS_EVENT_CURRENT_ALERT_CHANGED: Final = "current_alert_changed"
+WS_EVENT_LED_PLAN_CHANGED: Final = "led_plan_changed"
 WS_EVENT_COMMAND_RESULT: Final = "command_result"
 WS_EVENT_ERROR: Final = "error"
 
@@ -64,8 +67,22 @@ PRIORITY_NAMES: Final = {
     PRIORITY_INFO: "Info",
 }
 
-# LED Effects (Inovelli)
-LED_EFFECT_NAMES: Final = {
+# LED bar geometry. LED 1 is the bottom of the switch, LED 7 the top.
+LED_COUNT: Final = 7
+LED_MIN: Final = 1
+LED_MAX: Final = 7
+
+# Where an alert renders.
+LED_SCOPE_BAR: Final = "bar"
+LED_SCOPE_INDIVIDUAL: Final = "individual"
+
+# What the switch as a whole is doing.
+LED_MODE_BAR: Final = "bar"
+LED_MODE_INDIVIDUAL: Final = "individual"
+LED_MODE_IDLE: Final = "idle"
+
+# Effects the switch accepts for the whole LED bar.
+BAR_EFFECT_NAMES: Final = {
     "off": "Off",
     "solid": "Solid",
     "fast_blink": "Fast Blink",
@@ -88,6 +105,24 @@ LED_EFFECT_NAMES: Final = {
     "slow_siren": "Slow Siren",
     "clear_effect": "Clear Effect",
 }
+
+# Effects the switch accepts for a single LED. The bar-wide animations have no
+# per-LED equivalent, and falling/rising replace the speed variants.
+INDIVIDUAL_EFFECT_NAMES: Final = {
+    "off": "Off",
+    "solid": "Solid",
+    "fast_blink": "Fast Blink",
+    "slow_blink": "Slow Blink",
+    "pulse": "Pulse",
+    "chase": "Chase",
+    "falling": "Falling",
+    "rising": "Rising",
+    "aurora": "Aurora",
+    "clear_effect": "Clear Effect",
+}
+
+# Every effect name, for resolving a display name regardless of scope.
+LED_EFFECT_NAMES: Final = {**BAR_EFFECT_NAMES, **INDIVIDUAL_EFFECT_NAMES}
 
 # Inovelli LED Color mapping (0-255)
 LED_COLOR_RED: Final = 0
@@ -116,11 +151,23 @@ LED_COLOR_NAMES: Final = {
 SERVICE_TRIGGER_ALERT: Final = "trigger_alert"
 SERVICE_CLEAR_ALERT: Final = "clear_alert"
 SERVICE_CLEAR_ALL_ALERTS: Final = "clear_all_alerts"
+SERVICE_APPLY_LED_PLAN: Final = "apply_led_plan"
 
 # Service data fields
 ATTR_ALERT_KEY: Final = "alert_key"
 ATTR_PRIORITY: Final = "priority"
 ATTR_NOTE: Final = "note"
+ATTR_TOPIC: Final = "topic"
+ATTR_DELAY_MS: Final = "delay_ms"
+
+# The switch has no bitmask for LED targeting, so each LED is addressed by its
+# own command. Inovelli spaces its per-LED commands about this far apart, which
+# keeps the Zigbee link from dropping them.
+DEFAULT_COMMAND_DELAY_MS: Final = 100
+
+# The MQTT integration carries the LED commands to the switch.
+MQTT_DOMAIN: Final = "mqtt"
+MQTT_SERVICE_PUBLISH: Final = "publish"
 
 # Sensor attributes
 ATTR_IS_ALL_CLEAR: Final = "is_all_clear"
@@ -136,6 +183,17 @@ ATTR_LAST_TRIGGERED: Final = "last_triggered"
 ATTR_DESCRIPTION: Final = "description"
 ATTR_EFFECTIVE_PRIORITY: Final = "effective_priority"
 ATTR_PRIORITY_NAME: Final = "priority_name"
+ATTR_LED_SCOPE: Final = "led_scope"
+ATTR_LED_POSITIONS: Final = "led_positions"
+
+# LED plan attributes
+ATTR_MODE: Final = "mode"
+ATTR_BAR_ALERT_KEY: Final = "bar_alert_key"
+ATTR_LEDS: Final = "leds"
+ATTR_LIT_COUNT: Final = "lit_count"
+ATTR_SHOWING: Final = "showing"
+ATTR_SUPPRESSED: Final = "suppressed"
+ATTR_COMMANDS: Final = "commands"
 
 # Error codes from WebSocket API
 ERROR_MISSING_ALERT_KEY: Final = "MISSING_ALERT_KEY"

@@ -78,6 +78,46 @@
           },
           "description": {
             "name": "Description"
+          },
+          "led_scope": {
+            "name": "LED Scope"
+          },
+          "led_positions": {
+            "name": "LED Positions"
+          }
+        }
+      },
+      "led_plan": {
+        "name": "LED Plan",
+        "state": {
+          "idle": "Idle",
+          "bar": "Whole bar",
+          "individual": "Individual LEDs"
+        },
+        "state_attributes": {
+          "mode": {
+            "name": "Mode"
+          },
+          "is_all_clear": {
+            "name": "All Clear"
+          },
+          "bar_alert_key": {
+            "name": "Bar Alert Key"
+          },
+          "lit_count": {
+            "name": "Lit LEDs"
+          },
+          "showing": {
+            "name": "Showing"
+          },
+          "suppressed": {
+            "name": "Suppressed"
+          },
+          "leds": {
+            "name": "LEDs"
+          },
+          "commands": {
+            "name": "Commands"
           }
         }
       }
@@ -137,6 +177,20 @@
         "note": {
           "name": "Note",
           "description": "Optional note for the audit trail."
+        }
+      }
+    },
+    "apply_led_plan": {
+      "name": "Apply LED Plan",
+      "description": "Publish what LightStack decided the switch should show to a Zigbee2MQTT switch.",
+      "fields": {
+        "topic": {
+          "name": "Topic",
+          "description": "The Zigbee2MQTT set topic for the switch."
+        },
+        "delay_ms": {
+          "name": "Delay between commands",
+          "description": "Milliseconds to wait between each LED command."
         }
       }
     }

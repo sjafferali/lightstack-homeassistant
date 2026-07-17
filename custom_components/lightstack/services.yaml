@@ -57,3 +57,32 @@ clear_all_alerts:
       example: "Bulk clear by user"
       selector:
         text:
+
+apply_led_plan:
+  name: Apply LED Plan
+  description: >-
+    Publish what LightStack decided the switch should show to a Zigbee2MQTT
+    switch. The switch addresses one LED per command, so the payloads are sent
+    in order with a short gap between them.
+  fields:
+    topic:
+      name: Topic
+      description: The Zigbee2MQTT set topic for the switch
+      required: true
+      example: "zigbee2mqtt/Office Switch/set"
+      selector:
+        text:
+    delay_ms:
+      name: Delay between commands
+      description: >-
+        Milliseconds to wait between each LED command. Inovelli uses 100ms;
+        raise it if the switch drops commands on a busy Zigbee network.
+      required: false
+      default: 100
+      selector:
+        number:
+          min: 0
+          max: 2000
+          step: 10
+          unit_of_measurement: ms
+          mode: box

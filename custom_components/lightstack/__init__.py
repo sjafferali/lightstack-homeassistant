@@ -20,12 +20,16 @@ import voluptuous as vol
 
 from .const import (
     ATTR_ALERT_KEY,
+    ATTR_DELAY_MS,
     ATTR_NOTE,
     ATTR_PRIORITY,
+    ATTR_TOPIC,
     CONF_HOST,
     CONF_PORT,
+    DEFAULT_COMMAND_DELAY_MS,
     DOMAIN,
     PLATFORMS,
+    SERVICE_APPLY_LED_PLAN,
     SERVICE_CLEAR_ALERT,
     SERVICE_CLEAR_ALL_ALERTS,
     SERVICE_TRIGGER_ALERT,
@@ -55,6 +59,15 @@ CLEAR_ALERT_SCHEMA = vol.Schema(
 CLEAR_ALL_ALERTS_SCHEMA = vol.Schema(
     {
         vol.Optional(ATTR_NOTE): cv.string,
+    }
+)
+
+APPLY_LED_PLAN_SCHEMA = vol.Schema(
+    {
+        vol.Required(ATTR_TOPIC): cv.string,
+        vol.Optional(ATTR_DELAY_MS, default=DEFAULT_COMMAND_DELAY_MS): vol.All(
+            vol.Coerce(int), vol.Range(min=0, max=2000)
+        ),
     }
 )
 
@@ -146,6 +159,16 @@ async def _async_setup_services(hass: HomeAssistant) -> None:
                 await coordinator.async_clear_all_alerts(note)
                 break
 
+    async def handle_apply_led_plan(call: ServiceCall) -> None:
+        """Handle the apply_led_plan service call."""
+        topic = call.data[ATTR_TOPIC]
+        delay_ms = call.data[ATTR_DELAY_MS]
+
+        for coordinator in hass.data[DOMAIN].values():
+            if isinstance(coordinator, LightStackCoordinator):
+                await coordinator.async_apply_led_plan(topic, delay_ms)
+                break
+
     hass.services.async_register(
         DOMAIN,
         SERVICE_TRIGGER_ALERT,
@@ -167,6 +190,13 @@ async def _async_setup_services(hass: HomeAssistant) -> None:
         schema=CLEAR_ALL_ALERTS_SCHEMA,
     )
 
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_APPLY_LED_PLAN,
+        handle_apply_led_plan,
+        schema=APPLY_LED_PLAN_SCHEMA,
+    )
+
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a config entry."""
@@ -183,6 +213,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             hass.services.async_remove(DOMAIN, SERVICE_TRIGGER_ALERT)
             hass.services.async_remove(DOMAIN, SERVICE_CLEAR_ALERT)
             hass.services.async_remove(DOMAIN, SERVICE_CLEAR_ALL_ALERTS)
+            hass.services.async_remove(DOMAIN, SERVICE_APPLY_LED_PLAN)
 
     return unload_ok
 

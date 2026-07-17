@@ -49,18 +49,42 @@ For more information about LightStack, including installation and configuration,
 ## Features
 
 - **Real-time Updates**: Uses WebSocket for instant push notifications - no polling required
-- **Current Alert Sensor**: Shows the highest priority active alert with LED color/effect attributes
+- **LED Plan Sensor**: What the switch is showing across all seven LEDs, plus the exact Zigbee2MQTT payloads to reproduce it
+- **Per-LED Alerts**: Several alerts can share the switch at once, each holding its own LEDs
+- **Current Alert Sensor**: The highest priority active alert, with its LED settings
 - **Alert Status Binary Sensor**: Simple on/off indicator when any alert is active
 - **Clear All Button**: One-click button to clear all active alerts
 - **Services**: Full control via Home Assistant services for automations
 
+## Per-LED alerts
+
+The Inovelli Blue Series LED bar has seven LEDs (LED 1 at the bottom, LED 7 at the
+top). Each LED holds its own effect in firmware, so several alerts can show at the
+same time on different LEDs. Each alert in LightStack either takes the **whole bar**
+or lights **specific LEDs**.
+
+LightStack decides what the switch shows:
+
+1. A whole-bar alert outranks every per-LED alert. While one is active it is shown and
+   per-LED alerts are hidden. This is also what the hardware does: a whole-bar effect
+   masks the individual LEDs underneath it.
+2. Among competing bar alerts, the highest priority one wins.
+3. With no bar alert active, every per-LED alert shows at once. Where two alerts claim
+   the same LED, the higher priority one wins that LED.
+4. Equal priorities are broken alphabetically, so the display is stable.
+
+Effects are never blended: each LED shows exactly one alert.
+
+The result is published as the **LED Plan** sensor, which carries a ready-to-publish
+list of Zigbee2MQTT payloads. Use `lightstack.apply_led_plan` to send them.
+
 ## Platforms
 
-| Platform        | Description                                                                |
-| --------------- | -------------------------------------------------------------------------- |
-| `sensor`        | Shows the current (highest priority) active alert name with LED attributes |
-| `binary_sensor` | Indicates if any alert is currently active (`on`) or all clear (`off`)     |
-| `button`        | Clear all active alerts with a single press                                |
+| Platform        | Description                                                                 |
+| --------------- | --------------------------------------------------------------------------- |
+| `sensor`        | `current_alert` (highest priority alert) and `led_plan` (the whole LED bar) |
+| `binary_sensor` | Indicates if any alert is currently active (`on`) or all clear (`off`)      |
+| `button`        | Clear all active alerts with a single press                                 |
 
 ## Services
 
@@ -69,6 +93,7 @@ For more information about LightStack, including installation and configuration,
 | `lightstack.trigger_alert`    | Trigger an alert by key, with optional priority override |
 | `lightstack.clear_alert`      | Clear a specific alert by key                            |
 | `lightstack.clear_all_alerts` | Clear all active alerts                                  |
+| `lightstack.apply_led_plan`   | Publish the current LED plan to a Zigbee2MQTT switch     |
 
 ## Installation
 
@@ -107,50 +132,71 @@ The integration is configured through the UI:
 
 The Current Alert sensor provides these attributes for use in automations:
 
-| Attribute            | Description                                                 |
-| -------------------- | ----------------------------------------------------------- |
-| `is_all_clear`       | Boolean indicating if all alerts are cleared                |
-| `active_count`       | Number of currently active alerts                           |
-| `alert_key`          | Unique identifier of the current alert                      |
-| `effective_priority` | Priority level (1-5) of the current alert                   |
-| `priority_name`      | Human-readable priority (Critical, High, Medium, Low, Info) |
-| `led_color`          | Inovelli LED color value (0-255)                            |
-| `led_color_name`     | Human-readable color name (Red, Blue, Green, etc.)          |
-| `led_effect`         | LED effect code (solid, pulse, chase, aurora, etc.)         |
-| `led_effect_name`    | Human-readable effect name (Solid, Pulse, Chase, etc.)      |
-| `led_brightness`     | LED brightness level (0-100)                                |
-| `led_duration`       | LED duration value (encoded, see below)                     |
-| `led_duration_name`  | Human-readable duration (e.g., "5 Minutes", "Indefinitely") |
-| `last_triggered`     | Timestamp when the alert was last triggered                 |
-| `description`        | Alert description if configured                             |
+| Attribute            | Description                                                  |
+| -------------------- | ------------------------------------------------------------ |
+| `is_all_clear`       | Boolean indicating if all alerts are cleared                 |
+| `active_count`       | Number of currently active alerts                            |
+| `alert_key`          | Unique identifier of the current alert                       |
+| `effective_priority` | Priority level (1-5) of the current alert                    |
+| `priority_name`      | Human-readable priority (Critical, High, Medium, Low, Info)  |
+| `led_color`          | Inovelli LED color value (0-255)                             |
+| `led_color_name`     | Human-readable color name (Red, Blue, Green, etc.)           |
+| `led_effect`         | LED effect code (solid, pulse, chase, aurora, etc.)          |
+| `led_effect_name`    | Human-readable effect name (Solid, Pulse, Chase, etc.)       |
+| `led_brightness`     | LED brightness level (0-100)                                 |
+| `led_duration`       | LED duration value (encoded, see below)                      |
+| `led_duration_name`  | Human-readable duration (e.g., "5 Minutes", "Indefinitely")  |
+| `led_scope`          | `bar` (whole strip) or `individual` (specific LEDs)          |
+| `led_positions`      | The LEDs (1-7) this alert lights, when scope is `individual` |
+| `last_triggered`     | Timestamp when the alert was last triggered                  |
+| `description`        | Alert description if configured                              |
+
+## LED Plan Sensor
+
+`sensor.lightstack_led_plan` describes the whole switch, not a single alert. Its state
+is how the bar is being driven: `idle`, `bar`, or `individual`.
+
+| Attribute       | Description                                                            |
+| --------------- | ---------------------------------------------------------------------- |
+| `mode`          | `idle`, `bar`, or `individual`                                         |
+| `is_all_clear`  | True when nothing is lit                                               |
+| `bar_alert_key` | The alert owning the whole bar, in `bar` mode                          |
+| `lit_count`     | How many of the seven LEDs are lit                                     |
+| `showing`       | The alerts currently on the switch, bottom LED first                   |
+| `suppressed`    | Active alerts that are **not** on the switch (outranked or masked)     |
+| `leds`          | All seven LEDs: which alert owns each, and its effect, color and level |
+| `commands`      | The Zigbee2MQTT payloads to publish, in order                          |
+
+The `commands` list always specifies the bar **and** all seven LEDs, so it can be
+applied without knowing what the switch was showing beforehand. There is no bitmask on
+the hardware: one publish per LED.
 
 ### LED Effects
 
-All supported Inovelli Blue series LED effects:
+A single LED accepts fewer effects than the whole bar. Zigbee2MQTT **discards an
+unsupported effect without reporting an error**, so the LED simply stays dark.
+LightStack rejects the combination when the alert is saved, but it is worth knowing
+which is which:
 
-| Effect Code      | Display Name   |
-| ---------------- | -------------- |
-| `off`            | Off            |
-| `solid`          | Solid          |
-| `fast_blink`     | Fast Blink     |
-| `slow_blink`     | Slow Blink     |
-| `pulse`          | Pulse          |
-| `chase`          | Chase          |
-| `open_close`     | Open/Close     |
-| `small_to_big`   | Small to Big   |
-| `aurora`         | Aurora         |
-| `slow_falling`   | Slow Falling   |
-| `medium_falling` | Medium Falling |
-| `fast_falling`   | Fast Falling   |
-| `slow_rising`    | Slow Rising    |
-| `medium_rising`  | Medium Rising  |
-| `fast_rising`    | Fast Rising    |
-| `medium_blink`   | Medium Blink   |
-| `slow_chase`     | Slow Chase     |
-| `fast_chase`     | Fast Chase     |
-| `fast_siren`     | Fast Siren     |
-| `slow_siren`     | Slow Siren     |
-| `clear_effect`   | Clear Effect   |
+| Effect                     | Whole bar | Single LED |
+| -------------------------- | :-------: | :--------: |
+| `solid`                    |    yes    |    yes     |
+| `fast_blink`, `slow_blink` |    yes    |    yes     |
+| `medium_blink`             |    yes    |     —      |
+| `pulse`                    |    yes    |    yes     |
+| `chase`                    |    yes    |    yes     |
+| `slow_chase`, `fast_chase` |    yes    |     —      |
+| `aurora`                   |    yes    |    yes     |
+| `falling`, `rising`        |     —     |    yes     |
+| `slow/medium/fast_falling` |    yes    |     —      |
+| `slow/medium/fast_rising`  |    yes    |     —      |
+| `fast_siren`, `slow_siren` |    yes    |     —      |
+| `open_close`               |    yes    |     —      |
+| `small_to_big`             |    yes    |     —      |
+| `off`, `clear_effect`      |    yes    |    yes     |
+
+Note that `falling` and `rising` are per-LED names; the bar uses the speed variants
+instead.
 
 ### LED Duration Encoding
 
@@ -197,34 +243,75 @@ automation:
           alert_key: "garage_door_open"
 ```
 
-### Set Inovelli LED based on LightStack state (Zigbee2MQTT)
+### Drive the Inovelli LEDs (Zigbee2MQTT)
 
-For Inovelli Blue series switches with Zigbee2MQTT:
+For Inovelli Blue series switches with Zigbee2MQTT. This is all you need: whenever
+the LED plan changes, hand it to the switch.
 
 ```yaml
 automation:
-  - alias: "Update Inovelli LED from LightStack"
+  - alias: "Update Inovelli LEDs from LightStack"
     trigger:
       - platform: state
-        entity_id: sensor.lightstack_current_alert
+        entity_id: sensor.lightstack_led_plan
     action:
-      - service: mqtt.publish
+      - service: lightstack.apply_led_plan
         data:
           topic: "zigbee2mqtt/Office Switch/set"
-          payload_template: >
-            {% set sensor = states.sensor.lightstack_current_alert %}
-            {% if sensor.state == 'All Clear' %}
-              {"led_effect": {"effect": "off"}}
-            {% else %}
-              {
-                "led_effect": {
-                  "effect": "{{ sensor.attributes.led_effect | default('solid') }}",
-                  "color": {{ sensor.attributes.led_color | default(0) }},
-                  "level": {{ sensor.attributes.led_brightness | default(100) }},
-                  "duration": {{ sensor.attributes.led_duration | default(255) }}
-                }
-              }
-            {% endif %}
+```
+
+The service publishes each of the plan's commands in order, spaced 100 ms apart, which
+is how Inovelli's own driver addresses the LEDs one at a time. Raise `delay_ms` if a
+busy Zigbee network drops commands.
+
+Driving more than one switch is the same service, once per topic:
+
+```yaml
+action:
+  - service: lightstack.apply_led_plan
+    data:
+      topic: "zigbee2mqtt/Office Switch/set"
+  - service: lightstack.apply_led_plan
+    data:
+      topic: "zigbee2mqtt/Hallway Switch/set"
+```
+
+If you would rather publish the payloads yourself, loop over the `commands` attribute:
+
+```yaml
+action:
+  - repeat:
+      for_each: "{{ state_attr('sensor.lightstack_led_plan', 'commands') }}"
+      sequence:
+        - service: mqtt.publish
+          data:
+            topic: "zigbee2mqtt/Office Switch/set"
+            payload: "{{ repeat.item | to_json }}"
+        - delay:
+            milliseconds: 100
+```
+
+### Notify when an alert is hidden
+
+Because a whole-bar alert masks every per-LED alert, a P1 can be active but not
+visible. `suppressed` makes that explicit:
+
+```yaml
+automation:
+  - alias: "Warn when a critical alert is hidden"
+    trigger:
+      - platform: state
+        entity_id: sensor.lightstack_led_plan
+    condition:
+      - condition: template
+        value_template: >
+          {{ state_attr('sensor.lightstack_led_plan', 'suppressed') | length > 0 }}
+    action:
+      - service: notify.mobile_app
+        data:
+          message: >
+            Hidden on the switch:
+            {{ state_attr('sensor.lightstack_led_plan', 'suppressed') | join(', ') }}
 ```
 
 ### Set Inovelli LED (Z-Wave)
@@ -270,6 +357,7 @@ automation:
 
 - Home Assistant 2023.1.0 or newer
 - [LightStack](https://github.com/sjafferali/LightStack) server running and accessible
+- The MQTT integration, if you use `lightstack.apply_led_plan` to drive a Zigbee2MQTT switch
 
 ## Troubleshooting
 
